@@ -1,0 +1,883 @@
+<!DOCTYPE html>
+<html lang="zh-HK">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>HK Street Hoops 3D — 港街籃神 3v3</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; }
+    body {
+      background: #0b0f17;
+      color: #f8fafc;
+      font-family: "PingFang HK", "Noto Sans HK", "Microsoft JhengHei", system-ui, sans-serif;
+      overflow: hidden;
+    }
+    #game-canvas { display: block; width: 100vw; height: 100vh; }
+
+    #hud-top-left {
+      position: fixed; top: 16px; left: 16px;
+      background: rgba(15, 23, 42, 0.86);
+      border: 1px solid rgba(255,255,255,0.16);
+      border-radius: 12px; padding: 12px 16px;
+      backdrop-filter: blur(8px); min-width: 280px; z-index: 10;
+    }
+    .score-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+    .team-badge { font-size: 13px; font-weight: 700; letter-spacing: 0.5px; }
+    .team-home { color: #38bdf8; }
+    .team-away { color: #fb7185; }
+    .score-num { font-size: 28px; font-weight: 900; font-variant-numeric: tabular-nums; }
+    .rule-sub { margin-top: 6px; font-size: 12px; color: #cbd5e1; display: flex; justify-content: space-between; }
+    #status-banner {
+      margin-top: 8px; padding: 6px 8px; border-radius: 6px;
+      background: rgba(250, 204, 21, 0.16); color: #fde047;
+      font-size: 12px; font-weight: 700; text-align: center;
+    }
+
+    #hud-top-right {
+      position: fixed; top: 16px; right: 16px;
+      background: rgba(15, 23, 42, 0.86);
+      border: 1px solid rgba(255,255,255,0.16);
+      border-radius: 12px; padding: 12px 16px;
+      backdrop-filter: blur(8px); width: 225px; z-index: 10;
+    }
+    .stamina-label { font-size: 12px; color: #cbd5e1; margin-bottom: 6px; display: flex; justify-content: space-between; }
+    .bar-bg { width: 100%; height: 10px; background: rgba(255,255,255,0.12); border-radius: 999px; overflow: hidden; }
+    #stamina-fill { width: 100%; height: 100%; background: linear-gradient(90deg, #22c55e, #a3e635); transition: width 0.08s linear; }
+    .mode-pill {
+      margin-top: 10px; font-size: 12px; font-weight: 700; text-align: center;
+      padding: 4px 8px; border-radius: 999px;
+    }
+    .mode-offense { background: rgba(56, 189, 248, 0.2); color: #7dd3fc; border: 1px solid rgba(56,189,248,0.4); }
+    .mode-defense { background: rgba(251, 113, 133, 0.2); color: #fda4af; border: 1px solid rgba(251,113,133,0.4); }
+
+    #event-toast {
+      position: fixed; left: 50%; top: 11%; transform: translateX(-50%);
+      background: rgba(15, 23, 42, 0.92); border: 1px solid rgba(250, 204, 21, 0.45);
+      color: #fde047; font-size: 13px; font-weight: 800;
+      padding: 7px 16px; border-radius: 999px; opacity: 0;
+      pointer-events: none; transition: opacity 0.2s ease; z-index: 22;
+    }
+    #event-toast.show { opacity: 1; }
+
+    #shot-meter-wrap {
+      position: fixed; left: 50%; bottom: 135px; transform: translateX(-50%);
+      width: 240px; background: rgba(15, 23, 42, 0.92);
+      border: 2px solid rgba(255,255,255,0.22); border-radius: 12px;
+      padding: 8px 10px; display: none; z-index: 20;
+    }
+    .meter-track {
+      position: relative; width: 100%; height: 18px;
+      background: #1e293b; border-radius: 8px; overflow: hidden;
+    }
+    #meter-green-zone {
+      position: absolute; top: 0; bottom: 0;
+      background: rgba(34, 197, 94, 0.45);
+      border-left: 2px solid #4ade80; border-right: 2px solid #4ade80;
+    }
+    #meter-cursor {
+      position: absolute; top: -2px; bottom: -2px; width: 6px;
+      background: #ffffff; box-shadow: 0 0 8px #fff; border-radius: 3px; left: 0%;
+    }
+    #meter-feedback {
+      margin-top: 6px; font-size: 12px; font-weight: 800; text-align: center; color: #fde047;
+    }
+
+    #slang-bubble {
+      position: fixed; left: 50%; top: 19%; transform: translateX(-50%) scale(0.9);
+      background: linear-gradient(135deg, #facc15, #f97316);
+      color: #0f172a; font-size: 21px; font-weight: 900;
+      padding: 10px 22px; border-radius: 999px;
+      box-shadow: 0 10px 30px rgba(249, 115, 22, 0.45);
+      opacity: 0; pointer-events: none; transition: all 0.2s ease; z-index: 25;
+    }
+    #slang-bubble.show { opacity: 1; transform: translateX(-50%) scale(1); }
+
+    #tough-overlay {
+      position: fixed; inset: 0; display: none; flex-direction: column;
+      align-items: center; justify-content: center;
+      background: rgba(9, 13, 22, 0.65); z-index: 30; text-align: center;
+    }
+    #tough-text {
+      font-size: clamp(46px, 8vw, 92px); font-weight: 950; letter-spacing: 3px;
+      color: #fde047;
+      text-shadow: 0 0 28px rgba(250, 204, 21, 0.8), 0 8px 0 #be123c;
+      animation: toughPop 0.55s cubic-bezier(0.22, 1.35, 0.36, 1) forwards;
+    }
+    @keyframes toughPop {
+      0% { transform: scale(0.25) rotate(-6deg); opacity: 0; }
+      70% { transform: scale(1.12) rotate(2deg); opacity: 1; }
+      100% { transform: scale(1) rotate(0deg); opacity: 1; }
+    }
+    #final-score-text { margin-top: 12px; font-size: 22px; font-weight: 800; color: #f8fafc; }
+    #restart-btn {
+      margin-top: 22px; padding: 12px 28px; font-size: 16px; font-weight: 800;
+      border: none; border-radius: 10px; cursor: pointer;
+      background: #38bdf8; color: #0f172a;
+    }
+    #restart-btn:hover { background: #7dd3fc; }
+
+    #controls-bar {
+      position: fixed; bottom: 14px; left: 50%; transform: translateX(-50%);
+      background: rgba(15, 23, 42, 0.9);
+      border: 1px solid rgba(255,255,255,0.16);
+      border-radius: 12px; padding: 10px 16px;
+      display: flex; flex-wrap: wrap; gap: 12px; justify-content: center;
+      font-size: 12px; color: #e2e8f0; max-width: 96vw; z-index: 10;
+    }
+    .key-tag {
+      background: rgba(255,255,255,0.14); border: 1px solid rgba(255,255,255,0.25);
+      padding: 2px 6px; border-radius: 5px; font-weight: 800; color: #fde047;
+    }
+  </style>
+</head>
+<body>
+  <canvas id="game-canvas"></canvas>
+
+  <div id="hud-top-left">
+    <div class="score-row">
+      <div>
+        <div class="team-badge team-home">港街隊 (你)</div>
+        <div id="score-home" class="score-num team-home">0</div>
+      </div>
+      <div style="font-size:12px; color:#94a3b8; font-weight:700;">VS</div>
+      <div style="text-align:right;">
+        <div class="team-badge team-away">屋邨聯隊</div>
+        <div id="score-away" class="score-num team-away">0</div>
+      </div>
+    </div>
+    <div class="rule-sub">
+      <span>目標：21分（20-20 Deuce贏2分）</span>
+      <span id="deuce-badge" style="color:#fbbf24; font-weight:700;"></span>
+    </div>
+    <div id="status-banner">進攻中 — 2分線內+2 / 三分外+3</div>
+  </div>
+
+  <div id="hud-top-right">
+    <div class="stamina-label">
+      <span>體力 (Shift 衝刺)</span>
+      <span id="stamina-val">100%</span>
+    </div>
+    <div class="bar-bg"><div id="stamina-fill"></div></div>
+    <div id="mode-pill" class="mode-pill mode-offense">進攻狀態 (OFFENSE)</div>
+  </div>
+
+  <div id="event-toast">高吊空接！</div>
+
+  <div id="shot-meter-wrap">
+    <div class="meter-track">
+      <div id="meter-green-zone"></div>
+      <div id="meter-cursor"></div>
+    </div>
+    <div id="meter-feedback">放開 [SPACE] 出手！</div>
+  </div>
+
+  <div id="slang-bubble">世一三分！服唔服？</div>
+
+  <div id="tough-overlay">
+    <div id="tough-text">好 TOUGH 呀！</div>
+    <div id="final-score-text">港街隊 21 - 15 屋邨聯隊</div>
+    <button id="restart-btn">再打一局 (21分制)</button>
+  </div>
+
+  <div id="controls-bar">
+    <span><span class="key-tag">W A S D</span> 走位</span>
+    <span><span class="key-tag">Shift + WASD</span> 加速衝刺</span>
+    <span><span class="key-tag">Space</span> 長按投籃條 / 防守封阻搶板</span>
+    <span><span class="key-tag">E</span> 過人 Crossover / 抄截</span>
+    <span><span class="key-tag">Q</span> 傳球 / 防守換人</span>
+    <span><span class="key-tag">W + S</span> 真・空中接力 Alley-oop</span>
+    <span><span class="key-tag">C</span> 隨機香港潮語慶祝</span>
+  </div>
+
+  <script type="module">
+    import * as THREE from 'https://unpkg.com/three@0.160.0/build/three.module.js';
+
+    const canvas = document.getElementById('game-canvas');
+    const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.shadowMap.enabled = true;
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x131b2e);
+    scene.fog = new THREE.FogExp2(0x131b2e, 0.012);
+
+    const camera = new THREE.PerspectiveCamera(48, window.innerWidth / window.innerHeight, 0.1, 200);
+    camera.position.set(0, 14.5, 23);
+
+    scene.add(new THREE.AmbientLight(0x94a3b8, 0.85));
+    const dirLight = new THREE.DirectionalLight(0xfff1d6, 1.5);
+    dirLight.position.set(10, 22, 12);
+    dirLight.castShadow = true;
+    scene.add(dirLight);
+
+    const streetLampLight = new THREE.PointLight(0x38bdf8, 2.2, 35);
+    streetLampLight.position.set(0, 11, -6);
+    scene.add(streetLampLight);
+
+    // 3D 香港屋邨半場
+    const courtGroup = new THREE.Group();
+    scene.add(courtGroup);
+
+    const floorGeo = new THREE.BoxGeometry(20, 0.5, 22);
+    const floorMat = new THREE.MeshStandardMaterial({ color: 0x1e463a, roughness: 0.55, metalness: 0.1 });
+    const floorMesh = new THREE.Mesh(floorGeo, floorMat);
+    floorMesh.position.set(0, -0.25, 0);
+    floorMesh.receiveShadow = true;
+    courtGroup.add(floorMesh);
+
+    const paintMesh = new THREE.Mesh(
+      new THREE.PlaneGeometry(6.2, 8.5),
+      new THREE.MeshBasicMaterial({ color: 0xc2410c, side: THREE.DoubleSide })
+    );
+    paintMesh.rotation.x = -Math.PI / 2;
+    paintMesh.position.set(0, 0.015, -5.75);
+    courtGroup.add(paintMesh);
+
+    const hoopZ = -8.8;
+    const hoopY = 3.6;
+    const arcPoints = [];
+    for (let a = 0; a <= Math.PI; a += 0.05) {
+      arcPoints.push(new THREE.Vector3(Math.cos(a) * 8.6, 0.02, hoopZ + Math.sin(a) * 8.6));
+    }
+    courtGroup.add(new THREE.Line(
+      new THREE.BufferGeometry().setFromPoints(arcPoints),
+      new THREE.LineBasicMaterial({ color: 0xf8fafc })
+    ));
+
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.22, 4.6, 12), new THREE.MeshStandardMaterial({ color: 0x334155 }));
+    pole.position.set(0, 2.3, -10.4);
+    courtGroup.add(pole);
+
+    const backboard = new THREE.Mesh(new THREE.BoxGeometry(2.8, 1.7, 0.14), new THREE.MeshStandardMaterial({ color: 0xf8fafc, transparent: true, opacity: 0.85 }));
+    backboard.position.set(0, 4.1, -9.35);
+    courtGroup.add(backboard);
+
+    const rim = new THREE.Mesh(new THREE.TorusGeometry(0.55, 0.05, 10, 24), new THREE.MeshStandardMaterial({ color: 0xf97316, emissive: 0x7c2d12 }));
+    rim.rotation.x = Math.PI / 2;
+    rim.position.set(0, hoopY, hoopZ);
+    courtGroup.add(rim);
+
+    const fenceMat = new THREE.MeshBasicMaterial({ color: 0x64748b, wireframe: true });
+    const backFence = new THREE.Mesh(new THREE.BoxGeometry(20, 4.5, 0.1), fenceMat);
+    backFence.position.set(0, 2.25, -11);
+    courtGroup.add(backFence);
+
+    const blockMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.9 });
+    for (let i = -2; i <= 2; i++) {
+      const building = new THREE.Mesh(new THREE.BoxGeometry(4.5, 14 + (Math.abs(i) % 2) * 5, 3.5), blockMat);
+      building.position.set(i * 6.2, 6, -22);
+      courtGroup.add(building);
+    }
+
+    // 「好 TOUGH 呀！」地板文字
+    const toughCanvas = document.createElement('canvas');
+    toughCanvas.width = 1024;
+    toughCanvas.height = 512;
+    const tCtx = toughCanvas.getContext('2d');
+    tCtx.font = '900 135px "PingFang HK", "Noto Sans HK", sans-serif';
+    tCtx.textAlign = 'center';
+    tCtx.textBaseline = 'middle';
+    tCtx.lineWidth = 18;
+    tCtx.strokeStyle = '#090d16';
+    tCtx.strokeText('好 TOUGH 呀！', 512, 256);
+    tCtx.fillStyle = '#fde047';
+    tCtx.fillText('好 TOUGH 呀！', 512, 256);
+
+    const toughFloorPlane = new THREE.Mesh(
+      new THREE.PlaneGeometry(13, 6.5),
+      new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(toughCanvas), transparent: true, depthWrite: false })
+    );
+    toughFloorPlane.rotation.x = -Math.PI / 2;
+    toughFloorPlane.position.set(0, 0.08, -2);
+    toughFloorPlane.visible = false;
+    courtGroup.add(toughFloorPlane);
+
+    // 3v3 多關節球員模型
+    function createArticulatedPlayer(colorHex, roleScale = 1.0, isUserControlled = false) {
+      const group = new THREE.Group();
+      const jerseyMat = new THREE.MeshStandardMaterial({ color: colorHex, roughness: 0.42 });
+      const skinMat = new THREE.MeshStandardMaterial({ color: 0xd89a65, roughness: 0.6 });
+      const shoeMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.35 });
+
+      const torso = new THREE.Mesh(new THREE.BoxGeometry(0.74 * roleScale, 1.02 * roleScale, 0.42 * roleScale), jerseyMat);
+      torso.position.y = 1.28 * roleScale;
+      torso.castShadow = true;
+      group.add(torso);
+
+      const head = new THREE.Mesh(new THREE.BoxGeometry(0.48 * roleScale, 0.48 * roleScale, 0.48 * roleScale), skinMat);
+      head.position.y = 2.06 * roleScale;
+      head.castShadow = true;
+      group.add(head);
+
+      const headband = new THREE.Mesh(
+        new THREE.BoxGeometry(0.5 * roleScale, 0.11 * roleScale, 0.5 * roleScale),
+        new THREE.MeshStandardMaterial({ color: 0xfacc15 })
+      );
+      headband.position.y = 2.18 * roleScale;
+      group.add(headband);
+
+      const leftLegPivot = new THREE.Group();
+      leftLegPivot.position.set(-0.2 * roleScale, 0.78 * roleScale, 0);
+      const leftLeg = new THREE.Mesh(new THREE.BoxGeometry(0.24 * roleScale, 0.78 * roleScale, 0.26 * roleScale), skinMat);
+      leftLeg.position.y = -0.39 * roleScale;
+      const leftShoe = new THREE.Mesh(new THREE.BoxGeometry(0.26 * roleScale, 0.14 * roleScale, 0.38 * roleScale), shoeMat);
+      leftShoe.position.set(0, -0.74 * roleScale, 0.06 * roleScale);
+      leftLegPivot.add(leftLeg, leftShoe);
+      group.add(leftLegPivot);
+
+      const rightLegPivot = new THREE.Group();
+      rightLegPivot.position.set(0.2 * roleScale, 0.78 * roleScale, 0);
+      const rightLeg = new THREE.Mesh(new THREE.BoxGeometry(0.24 * roleScale, 0.78 * roleScale, 0.26 * roleScale), skinMat);
+      rightLeg.position.y = -0.39 * roleScale;
+      const rightShoe = new THREE.Mesh(new THREE.BoxGeometry(0.26 * roleScale, 0.14 * roleScale, 0.38 * roleScale), shoeMat);
+      rightShoe.position.set(0, -0.74 * roleScale, 0.06 * roleScale);
+      rightLegPivot.add(rightLeg, rightShoe);
+      group.add(rightLegPivot);
+
+      const leftArmPivot = new THREE.Group();
+      leftArmPivot.position.set(-0.48 * roleScale, 1.72 * roleScale, 0);
+      const leftArm = new THREE.Mesh(new THREE.BoxGeometry(0.2 * roleScale, 0.72 * roleScale, 0.2 * roleScale), skinMat);
+      leftArm.position.y = -0.34 * roleScale;
+      leftArmPivot.add(leftArm);
+      group.add(leftArmPivot);
+
+      const rightArmPivot = new THREE.Group();
+      rightArmPivot.position.set(0.48 * roleScale, 1.72 * roleScale, 0);
+      const rightArm = new THREE.Mesh(new THREE.BoxGeometry(0.2 * roleScale, 0.72 * roleScale, 0.2 * roleScale), skinMat);
+      rightArm.position.y = -0.34 * roleScale;
+      rightArmPivot.add(rightArm);
+      group.add(rightArmPivot);
+
+      const ring = new THREE.Mesh(
+        new THREE.RingGeometry(0.55, 0.76, 24),
+        new THREE.MeshBasicMaterial({ color: isUserControlled ? 0xfacc15 : colorHex, side: THREE.DoubleSide })
+      );
+      ring.rotation.x = -Math.PI / 2;
+      ring.position.y = 0.03;
+      group.add(ring);
+
+      return { group, torso, head, leftLegPivot, rightLegPivot, leftArmPivot, rightArmPivot, ring };
+    }
+
+    const players = [
+      { id: 'h0', team: 'home', role: 'PG', pos: new THREE.Vector3(0, 0, 5.2), jumpVel: 0, stun: 0, ...createArticulatedPlayer(0x38bdf8, 0.96, true) },
+      { id: 'h1', team: 'home', role: 'SF', pos: new THREE.Vector3(-4.6, 0, 1.2), jumpVel: 0, stun: 0, ...createArticulatedPlayer(0x0284c7, 1.02, false) },
+      { id: 'h2', team: 'home', role: 'C',  pos: new THREE.Vector3(3.4, 0, -4.4), jumpVel: 0, stun: 0, ...createArticulatedPlayer(0x0369a1, 1.12, false) },
+      { id: 'a0', team: 'away', role: 'PG', pos: new THREE.Vector3(0, 0, 2.8), jumpVel: 0, stun: 0, ...createArticulatedPlayer(0xfb7185, 0.96, false) },
+      { id: 'a1', team: 'away', role: 'SF', pos: new THREE.Vector3(-4.1, 0, -0.6), jumpVel: 0, stun: 0, ...createArticulatedPlayer(0xe11d48, 1.02, false) },
+      { id: 'a2', team: 'away', role: 'C',  pos: new THREE.Vector3(2.4, 0, -5.8), jumpVel: 0, stun: 0, ...createArticulatedPlayer(0x9f1239, 1.12, false) }
+    ];
+    players.forEach(p => { p.group.position.copy(p.pos); scene.add(p.group); });
+
+    const ballMesh = new THREE.Mesh(
+      new THREE.SphereGeometry(0.32, 16, 16),
+      new THREE.MeshStandardMaterial({ color: 0xf97316, roughness: 0.4 })
+    );
+    ballMesh.castShadow = true;
+    scene.add(ballMesh);
+
+    const state = {
+      controlledId: 'h0',
+      ballOwnerId: 'h0',
+      ballPos: new THREE.Vector3(0, 1.2, 5.2),
+      ballInFlight: false,
+      flightType: 'shot',
+      lobCatcherId: null,
+      lobWillConnect: false,
+      shotOrigin: new THREE.Vector3(),
+      shotTarget: new THREE.Vector3(),
+      shotProgress: 0,
+      shotWillScore: false,
+      lastShotPoints: 2,
+      offenseTeam: 'home',
+      needsClearBall: false,
+      scoreHome: 0,
+      scoreAway: 0,
+      gameOver: false,
+      stamina: 100,
+      chargingShot: false,
+      meterPos: 0,
+      meterDir: 1,
+      greenStart: 0.58,
+      greenWidth: 0.16,
+      floorBounceTimer: 0
+    };
+
+    const toastEl = document.getElementById('event-toast');
+    let toastTimer = null;
+    function showEventToast(msg) {
+      toastEl.textContent = msg;
+      toastEl.classList.add('show');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => toastEl.classList.remove('show'), 1500);
+    }
+
+    const hkSlangList = [
+      '世一三分！服唔服？',
+      '輕鬆！冇難度！',
+      '癲咗呀！拆框呀喂！',
+      '腳軟未呀？需要扶一扶你嗎？',
+      '呢球遠到要搭地鐵去執波！',
+      '基本操作，坐低啦！',
+      '飛天遁地，邊個擋得住？',
+      '飲啖茶食個包，呢分袋穩！'
+    ];
+    let slangBag = [];
+    function getNextSlang() {
+      if (slangBag.length === 0) slangBag = [...hkSlangList].sort(() => Math.random() - 0.5);
+      return slangBag.pop();
+    }
+
+    const slangBubble = document.getElementById('slang-bubble');
+    let slangTimeout = null;
+    function triggerSlangCelebration() {
+      if (state.gameOver) return;
+      slangBubble.textContent = getNextSlang();
+      slangBubble.classList.add('show');
+      const ctrl = players.find(p => p.id === state.controlledId);
+      if (ctrl) ctrl.rightArmPivot.rotation.x = -2.3;
+      clearTimeout(slangTimeout);
+      slangTimeout = setTimeout(() => {
+        slangBubble.classList.remove('show');
+        if (ctrl) ctrl.rightArmPivot.rotation.x = 0;
+      }, 2100);
+    }
+
+    const keys = {};
+    window.addEventListener('keydown', (e) => {
+      const k = e.key.toLowerCase();
+      keys[k] = true;
+      if (state.gameOver) return;
+
+      if (e.code === 'Space') {
+        e.preventDefault();
+        if (state.offenseTeam === 'home' && state.ballOwnerId === state.controlledId && !state.ballInFlight && !state.chargingShot) {
+          startShotMeter();
+        } else {
+          triggerJumpAction(state.controlledId);
+        }
+      }
+      if (k === 'e') {
+        if (state.offenseTeam === 'home' && state.ballOwnerId === state.controlledId) triggerCrossover(state.controlledId);
+        else if (state.offenseTeam === 'away') triggerSteal(state.controlledId);
+      }
+      if (k === 'q') {
+        if (state.offenseTeam === 'home' && state.ballOwnerId === state.controlledId && !state.ballInFlight) passToTeammate();
+        else if (state.offenseTeam === 'away') switchDefender();
+      }
+      if (k === 'c') triggerSlangCelebration();
+      if (keys['w'] && keys['s'] && state.offenseTeam === 'home' && state.ballOwnerId === state.controlledId && !state.ballInFlight) {
+        triggerAlleyOop();
+      }
+    });
+
+    window.addEventListener('keyup', (e) => {
+      const k = e.key.toLowerCase();
+      keys[k] = false;
+      if (e.code === 'Space' && state.chargingShot) releaseShotMeter();
+    });
+
+    function getContestFactor(shooter) {
+      let minDist = 99;
+      players.filter(p => p.team !== shooter.team).forEach(def => {
+        const d = shooter.pos.distanceTo(def.pos);
+        if (d < minDist) minDist = d;
+      });
+      return Math.max(0, Math.min(1, 1 - (minDist - 1.1) / 3.4));
+    }
+
+    function startShotMeter() {
+      const shooter = players.find(p => p.id === state.controlledId);
+      const contest = getContestFactor(shooter);
+      state.greenWidth = Math.max(0.065, 0.175 - contest * 0.105);
+      state.greenStart = Math.min(0.86 - state.greenWidth, Math.max(0.25, 0.64 - contest * 0.14));
+      state.chargingShot = true;
+      state.meterPos = 0;
+      state.meterDir = 1;
+      document.getElementById('shot-meter-wrap').style.display = 'block';
+      const gz = document.getElementById('meter-green-zone');
+      gz.style.left = (state.greenStart * 100) + '%';
+      gz.style.width = (state.greenWidth * 100) + '%';
+    }
+
+    function releaseShotMeter() {
+      state.chargingShot = false;
+      document.getElementById('shot-meter-wrap').style.display = 'none';
+      const shooter = players.find(p => p.id === state.ballOwnerId);
+      if (!shooter) return;
+
+      const inGreen = state.meterPos >= state.greenStart && state.meterPos <= (state.greenStart + state.greenWidth);
+      const distToHoop = Math.hypot(shooter.pos.x, shooter.pos.z - hoopZ);
+      const isThree = distToHoop > 8.65;
+      const points = isThree ? 3 : 2;
+      const contest = getContestFactor(shooter);
+
+      let makeProb = inGreen ? 0.68 : 0.20;
+      if (isThree) makeProb -= 0.12;
+      makeProb -= contest * 0.24;
+      if (state.needsClearBall) makeProb *= 0.22;
+      makeProb = Math.max(0.05, Math.min(0.76, makeProb));
+
+      state.shotWillScore = Math.random() < makeProb;
+      state.shotOrigin.copy(state.ballPos);
+      state.shotTarget.set(0, hoopY, hoopZ);
+      state.shotProgress = 0;
+      state.ballInFlight = true;
+      state.flightType = 'shot';
+      state.lobCatcherId = null;
+      state.ballOwnerId = null;
+      state.lastShotPoints = points;
+
+      document.getElementById('meter-feedback').textContent = inGreen ? `綠區出手 (${points}分)` : `非綠區出手 (${points}分)`;
+      showEventToast(inGreen ? `綠區出手！搏緊 ${points} 分` : `非綠區出手，難度較高！`);
+      triggerJumpAction(shooter.id);
+    }
+
+    function triggerAlleyOop() {
+      const passer = players.find(p => p.id === state.ballOwnerId);
+      if (!passer) return;
+      if (state.needsClearBall) {
+        showEventToast('未出三分線（Clear Ball），唔可以往！');
+        return;
+      }
+      const cutter = players.find(p => p.team === 'home' && p.id !== passer.id && p.role === 'C')
+        || players.find(p => p.team === 'home' && p.id !== passer.id);
+      if (!cutter) return;
+
+      cutter.pos.x = THREE.MathUtils.clamp(cutter.pos.x * 0.4, -1.8, 1.8);
+      cutter.pos.z = Math.min(cutter.pos.z, hoopZ + 2.4);
+      triggerJumpAction(cutter.id);
+
+      const catchPoint = new THREE.Vector3(cutter.pos.x * 0.5, hoopY + 0.75, hoopZ + 1.1);
+      const nearDefenders = players.filter(d => d.team !== 'home' && d.pos.distanceTo(catchPoint) < 2.6).length;
+      const catchProb = Math.max(0.22, 0.62 - nearDefenders * 0.16);
+
+      state.lobCatcherId = cutter.id;
+      state.lobWillConnect = Math.random() < catchProb;
+      state.shotOrigin.copy(state.ballPos);
+      state.shotTarget.copy(catchPoint);
+      state.shotProgress = 0;
+      state.ballInFlight = true;
+      state.flightType = 'lob';
+      state.ballOwnerId = null;
+      state.lastShotPoints = 2;
+
+      passer.rightArmPivot.rotation.x = -1.6;
+      setTimeout(() => { passer.rightArmPivot.rotation.x = 0; }, 220);
+      showEventToast('高吊空接（Alley-oop）！睇實半空接應！');
+    }
+
+    function launchAlleyOopDunk(catcher) {
+      catcher.jumpVel = Math.max(catcher.jumpVel || 0, 8.2);
+      state.controlledId = catcher.id;
+      updateControlledHighlight();
+      const rimDefenders = players.filter(d => d.team !== catcher.team && d.pos.distanceTo(new THREE.Vector3(0, 0, hoopZ)) < 2.5).length;
+      const dunkSuccessProb = Math.max(0.25, 0.66 - rimDefenders * 0.18);
+
+      state.shotOrigin.copy(state.ballPos);
+      state.shotTarget.set(0, hoopY + 0.15, hoopZ + 0.15);
+      state.shotProgress = 0;
+      state.ballInFlight = true;
+      state.flightType = 'dunk';
+      state.shotWillScore = Math.random() < dunkSuccessProb;
+      showEventToast(state.shotWillScore ? '半空接實！準備炸框入樽！' : '半空接波受干擾，入樽未必穩！');
+    }
+
+    function triggerCrossover(playerId) {
+      const p = players.find(pl => pl.id === playerId);
+      if (!p) return;
+      const dirX = keys['a'] ? -1 : keys['d'] ? 1 : (Math.random() > 0.5 ? 1 : -1);
+      p.pos.x = Math.max(-8.8, Math.min(8.8, p.pos.x + dirX * 1.45));
+      p.torso.rotation.z = -dirX * 0.35;
+      setTimeout(() => { p.torso.rotation.z = 0; }, 220);
+      players.filter(d => d.team !== p.team).forEach(d => {
+        if (d.pos.distanceTo(p.pos) < 2.1 && Math.random() < 0.45) {
+          d.stun = 0.85;
+          d.group.rotation.x = 0.7;
+        }
+      });
+    }
+
+    function triggerSteal(defenderId) {
+      const def = players.find(p => p.id === defenderId);
+      const ballOwner = players.find(p => p.id === state.ballOwnerId);
+      if (!def || !ballOwner || def.team === ballOwner.team) return;
+      def.rightArmPivot.rotation.x = -1.5;
+      setTimeout(() => { def.rightArmPivot.rotation.x = 0; }, 200);
+      if (def.pos.distanceTo(ballOwner.pos) < 2.0 && Math.random() < 0.35) {
+        state.ballOwnerId = def.id;
+        state.offenseTeam = def.team;
+        state.needsClearBall = true;
+        showEventToast('成功抄截！記得 Clear Ball 出三分線！');
+      }
+    }
+
+    function passToTeammate() {
+      const mates = players.filter(p => p.team === 'home' && p.id !== state.ballOwnerId);
+      if (mates.length === 0) return;
+      const target = mates[0];
+      state.ballOwnerId = target.id;
+      state.controlledId = target.id;
+      updateControlledHighlight();
+    }
+
+    function switchDefender() {
+      const ballOwner = players.find(p => p.id === state.ballOwnerId);
+      const defs = players.filter(p => p.team === 'away');
+      if (!ballOwner || defs.length === 0) return;
+      defs.sort((a, b) => a.pos.distanceTo(ballOwner.pos) - b.pos.distanceTo(ballOwner.pos));
+      state.controlledId = defs[0].id;
+      updateControlledHighlight();
+    }
+
+    function triggerJumpAction(playerId) {
+      const p = players.find(pl => pl.id === playerId);
+      if (!p || p.jumpVel > 0) return;
+      p.jumpVel = 7.2;
+    }
+
+    function updateControlledHighlight() {
+      players.forEach(p => {
+        const isCtrl = p.id === state.controlledId;
+        p.ring.material.color.setHex(isCtrl ? 0xfacc15 : (p.team === 'home' ? 0x38bdf8 : 0xfb7185));
+        p.ring.scale.setScalar(isCtrl ? 1.25 : 0.9);
+      });
+    }
+
+    function checkWinCondition() {
+      const h = state.scoreHome;
+      const a = state.scoreAway;
+      const isDeuce = h >= 20 && a >= 20;
+      if (!isDeuce && (h >= 21 || a >= 21)) triggerGameOver(h >= 21 ? 'home' : 'away');
+      else if (isDeuce && Math.abs(h - a) >= 2) triggerGameOver(h > a ? 'home' : 'away');
+    }
+
+    function triggerGameOver(winnerTeam) {
+      state.gameOver = true;
+      state.chargingShot = false;
+      document.getElementById('shot-meter-wrap').style.display = 'none';
+      state.floorBounceTimer = 1.2;
+      toughFloorPlane.visible = true;
+      const winLabel = winnerTeam === 'home' ? '港街隊勝出！' : '屋邨聯隊勝出！';
+      document.getElementById('final-score-text').textContent = `${winLabel}  港街隊 ${state.scoreHome} - ${state.scoreAway} 屋邨聯隊`;
+      document.getElementById('tough-overlay').style.display = 'flex';
+    }
+
+    document.getElementById('restart-btn').addEventListener('click', () => {
+      state.scoreHome = 0;
+      state.scoreAway = 0;
+      state.gameOver = false;
+      state.offenseTeam = 'home';
+      state.needsClearBall = false;
+      state.ballInFlight = false;
+      state.ballOwnerId = 'h0';
+      state.controlledId = 'h0';
+      state.stamina = 100;
+      toughFloorPlane.visible = false;
+      floorMesh.position.y = -0.25;
+      document.getElementById('tough-overlay').style.display = 'none';
+      updateControlledHighlight();
+      updateHUD();
+    });
+
+    function onScoreBasket(team) {
+      const pts = state.lastShotPoints || 2;
+      if (team === 'home') state.scoreHome += pts;
+      else state.scoreAway += pts;
+      updateHUD();
+      checkWinCondition();
+      if (state.gameOver) return;
+
+      state.offenseTeam = team === 'home' ? 'away' : 'home';
+      state.needsClearBall = true;
+      const nextOwner = players.find(p => p.team === state.offenseTeam && p.role === 'PG');
+      nextOwner.pos.set(0, 0, 5.5);
+      state.ballOwnerId = nextOwner.id;
+      if (state.offenseTeam === 'away') {
+        const bestDef = players.find(p => p.team === 'away' && p.role === 'PG');
+        state.controlledId = bestDef.id;
+        updateControlledHighlight();
+      }
+    }
+
+    function updateHUD() {
+      document.getElementById('score-home').textContent = state.scoreHome;
+      document.getElementById('score-away').textContent = state.scoreAway;
+      const isDeuce = state.scoreHome >= 20 && state.scoreAway >= 20;
+      document.getElementById('deuce-badge').textContent = isDeuce ? 'DEUCE 贏2分!' : '';
+
+      const modePill = document.getElementById('mode-pill');
+      if (state.offenseTeam === 'home') {
+        modePill.textContent = '進攻狀態 (OFFENSE)';
+        modePill.className = 'mode-pill mode-offense';
+      } else {
+        modePill.textContent = '防守狀態 (DEFENSE)';
+        modePill.className = 'mode-pill mode-defense';
+      }
+
+      const banner = document.getElementById('status-banner');
+      if (state.needsClearBall) {
+        banner.textContent = 'CLEAR BALL：必須帶球或傳球出三分線外！';
+      } else {
+        banner.textContent = state.offenseTeam === 'home'
+          ? '港街隊進攻 — 2分線內+2 / 三分外+3'
+          : '屋邨聯隊進攻 — 準備封阻與搶籃板';
+      }
+
+      document.getElementById('stamina-val').textContent = Math.round(state.stamina) + '%';
+      document.getElementById('stamina-fill').style.width = state.stamina + '%';
+    }
+
+    let lastTime = performance.now();
+    function animate(now) {
+      requestAnimationFrame(animate);
+      const dt = Math.min(0.05, (now - lastTime) / 1000);
+      lastTime = now;
+
+      if (state.chargingShot) {
+        state.meterPos += state.meterDir * dt * 1.45;
+        if (state.meterPos >= 1) { state.meterPos = 1; state.meterDir = -1; }
+        if (state.meterPos <= 0) { state.meterPos = 0; state.meterDir = 1; }
+        document.getElementById('meter-cursor').style.left = (state.meterPos * 100) + '%';
+      }
+
+      if (state.floorBounceTimer > 0) {
+        state.floorBounceTimer -= dt;
+        floorMesh.position.y = -0.25 + Math.abs(Math.sin(state.floorBounceTimer * 14)) * 0.65;
+      } else if (!state.gameOver) {
+        floorMesh.position.y = -0.25;
+      }
+
+      const ctrl = players.find(p => p.id === state.controlledId);
+      let moveX = 0, moveZ = 0;
+      if (keys['w']) moveZ -= 1;
+      if (keys['s']) moveZ += 1;
+      if (keys['a']) moveX -= 1;
+      if (keys['d']) moveX += 1;
+
+      const wantsSprint = keys['shift'] && (moveX !== 0 || moveZ !== 0) && state.stamina > 2;
+      if (wantsSprint) state.stamina = Math.max(0, state.stamina - dt * 28);
+      else state.stamina = Math.min(100, state.stamina + dt * 15);
+
+      if (ctrl && ctrl.stun <= 0 && !state.gameOver) {
+        const len = Math.hypot(moveX, moveZ) || 1;
+        const speed = wantsSprint ? 8.8 : 5.6;
+        ctrl.pos.x = Math.max(-9.2, Math.min(9.2, ctrl.pos.x + (moveX / len) * speed * dt));
+        ctrl.pos.z = Math.max(-8.2, Math.min(9.8, ctrl.pos.z + (moveZ / len) * speed * dt));
+      }
+
+      if (state.needsClearBall && state.ballOwnerId) {
+        const owner = players.find(p => p.id === state.ballOwnerId);
+        if (owner && Math.hypot(owner.pos.x, owner.pos.z - hoopZ) > 8.65) {
+          state.needsClearBall = false;
+          updateHUD();
+        }
+      }
+
+      players.forEach(p => {
+        if (p.stun > 0) {
+          p.stun -= dt;
+          if (p.stun <= 0) p.group.rotation.x = 0;
+          return;
+        }
+        if (p.jumpVel > 0 || p.pos.y > 0) {
+          p.pos.y += (p.jumpVel || 0) * dt;
+          p.jumpVel = (p.jumpVel || 0) - 20 * dt;
+          if (p.pos.y <= 0) { p.pos.y = 0; p.jumpVel = 0; }
+        }
+
+        if (p.id !== state.controlledId && !state.gameOver) {
+          const spacingTargets = {
+            h0: new THREE.Vector3(0, 0, 4.5),
+            h1: new THREE.Vector3(-4.8, 0, 0.5),
+            h2: new THREE.Vector3(3.4, 0, -4.2),
+            a0: new THREE.Vector3(0, 0, 2.2),
+            a1: new THREE.Vector3(-4.2, 0, -1.2),
+            a2: new THREE.Vector3(2.2, 0, -5.8)
+          };
+          const target = spacingTargets[p.id];
+          if (target) {
+            const dx = target.x - p.pos.x;
+            const dz = target.z - p.pos.z;
+            const dist = Math.hypot(dx, dz);
+            if (dist > 0.25) {
+              p.pos.x += (dx / dist) * 3.4 * dt;
+              p.pos.z += (dz / dist) * 3.4 * dt;
+            }
+          }
+        }
+
+        p.group.position.copy(p.pos);
+        const moving = (p.id === state.controlledId && (moveX !== 0 || moveZ !== 0)) || p.id !== state.controlledId;
+        const swing = moving ? Math.sin(now * 0.012) * 0.45 : 0;
+        p.leftLegPivot.rotation.x = swing;
+        p.rightLegPivot.rotation.x = -swing;
+      });
+
+      if (state.ballInFlight) {
+        const speedMult = state.flightType === 'lob' ? 1.45 : (state.flightType === 'dunk' ? 1.85 : 1.18);
+        const arcHeight = state.flightType === 'lob' ? 4.4 : (state.flightType === 'dunk' ? 1.1 : 3.7);
+        state.shotProgress += dt * speedMult;
+        const t = Math.min(1, state.shotProgress);
+        state.ballPos.lerpVectors(state.shotOrigin, state.shotTarget, t);
+        state.ballPos.y += Math.sin(t * Math.PI) * arcHeight;
+
+        if (t >= 1) {
+          if (state.flightType === 'lob') {
+            const catcher = players.find(p => p.id === state.lobCatcherId);
+            if (state.lobWillConnect && catcher) {
+              launchAlleyOopDunk(catcher);
+            } else {
+              state.ballInFlight = false;
+              state.flightType = 'shot';
+              const rebounder = players[Math.floor(Math.random() * players.length)];
+              state.ballOwnerId = rebounder.id;
+              state.offenseTeam = rebounder.team;
+              state.needsClearBall = true;
+              showEventToast('空接高波甩手／被干擾！執波重組！');
+              updateHUD();
+            }
+          } else {
+            state.ballInFlight = false;
+            state.flightType = 'shot';
+            if (state.shotWillScore) {
+              onScoreBasket(state.offenseTeam);
+            } else {
+              const rebounder = players[Math.floor(Math.random() * players.length)];
+              state.ballOwnerId = rebounder.id;
+              state.offenseTeam = rebounder.team;
+              state.needsClearBall = true;
+              showEventToast(rebounder.team === 'home' ? '彈框！港街隊搶到籃板！' : '彈框！屋邨聯隊搶到籃板！');
+              updateHUD();
+            }
+          }
+        }
+      } else if (state.ballOwnerId) {
+        const owner = players.find(p => p.id === state.ballOwnerId);
+        if (owner) {
+          const dribbleBounce = Math.abs(Math.sin(now * 0.014)) * 0.65;
+          state.ballPos.set(owner.pos.x + 0.45, owner.pos.y + 0.55 + dribbleBounce, owner.pos.z - 0.35);
+        }
+      }
+      ballMesh.position.copy(state.ballPos);
+
+      camera.position.lerp(new THREE.Vector3(0, 14.5, 22.5), dt * 4);
+      camera.lookAt(0, 1.8, -3.5);
+
+      updateHUD();
+      renderer.render(scene, camera);
+    }
+
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    updateControlledHighlight();
+    updateHUD();
+    requestAnimationFrame(animate);
+  </script>
+</body>
+</html>
